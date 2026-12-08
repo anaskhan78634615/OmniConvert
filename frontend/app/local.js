@@ -1,0 +1,22 @@
+import {PDFDocument,degrees} from 'pdf-lib';
+import JSZip from 'jszip';
+const mime={PNG:'image/png',JPEG:'image/jpeg',WEBP:'image/webp'};
+const encode=(c,t,q)=>new Promise((resolve,reject)=>c.toBlob(b=>b&&b.type===t?resolve(b):reject(Error('Unsupported browser output format')),t,q));
+function canvas(w,h){w=Math.round(w);h=Math.round(h);if(!Number.isFinite(w*h)||w<1||h<1||w*h>40000000)throw Error('Invalid or excessive dimensions');const c=document.createElement('canvas');c.width=w;c.height=h;return c}
+async function pack(items){if(items.length===1)return items[0];const z=new JSZip();items.forEach((x,i)=>z.file(`${i+1}-${x.name}`,x.blob));return {name:'results.zip',blob:await z.generateAsync({type:'blob'})}}
+function pages(s,n){const a=[];for(const p of (s||`1-${n}`).split(',')){if(!/^\s*\d+(?:-\d+)?\s*$/.test(p))throw Error('Invalid page range');const [x,y=x]=p.trim().split('-').map(Number);if(x<1||y>n||y<x)throw Error('Invalid page range');for(let i=x;i<=y;i++)a.push(i-1)}return a}
+const pdfBlob=async d=>new Blob([await d.save()],{type:'application/pdf'});
+export async function localProcess(tool,files,o){
+ if(['resize','convert','compress-image','crop','rotate','background'].includes(tool)){
+ if(!mime[o.format])return null;
+ const items=[];for(const f of files){let source=f;if(tool==='background'){const {removeBackground}=await import('@imgly/background-removal');source=await removeBackground(f)}
+ const im=await createImageBitmap(source);try{let w=im.width,h=im.height,sx=0,sy=0,sw=w,sh=h;const angle=tool==='rotate'?Number(o.angle):0;
+ if(tool==='resize'){const dpi=Number(o.dpi),factor={px:1,cm:dpi/2.54,mm:dpi/25.4,in:dpi}[o.unit];w=Number(o.width)*factor;h=Number(o.height)*factor;if(o.keep){const r=Math.min(w/sw,h/sh);w=sw*r;h=sh*r}}
+ if(tool==='crop'){sx=Number(o.left);sy=Number(o.top);w=sw=Number(o.right)-sx;h=sh=Number(o.bottom)-sy;if(sx<0||sy<0||sx+sw>im.width||sy+sh>im.height)throw Error('Crop outside image')}
+ const c=canvas(angle%180?h:w,angle%180?w:h),ctx=c.getContext('2d');if(o.format==='JPEG'||(tool==='background'&&o.background)){ctx.fillStyle=o.background||'white';ctx.fillRect(0,0,c.width,c.height)}ctx.translate(c.width/2,c.height/2);ctx.rotate(angle*Math.PI/180);if(tool==='rotate'&&o.flip)ctx.scale(-1,1);ctx.drawImage(im,sx,sy,sw,sh,-w/2,-h/2,w,h);let q=Math.max(.1,Math.min(1,Number(o.quality)/100)),blob=await encode(c,mime[o.format],q);const target=tool==='compress-image'?Number(o.target)*1024:0;while(target&&blob.size>target&&q>.1&&o.format!=='PNG'){q=Math.max(.1,q-.05);blob=await encode(c,mime[o.format],q)}if(target&&blob.size>target)throw Error('Target not achievable; reduce dimensions or choose JPEG/WebP');items.push({name:'image.'+(o.format==='JPEG'?'jpg':o.format.toLowerCase()),blob})}finally{im.close()}}
+ return pack(items)}
+ if(tool==='image-pdf'){const d=await PDFDocument.create();for(const f of files){const im=await createImageBitmap(f);try{const c=canvas(im.width,im.height);c.getContext('2d').drawImage(im,0,0);const pic=await d.embedPng(await (await encode(c,'image/png',1)).arrayBuffer());const p=d.addPage([pic.width,pic.height]);p.drawImage(pic,{x:0,y:0,width:pic.width,height:pic.height})}finally{im.close()}}return {name:'images.pdf',blob:await pdfBlob(d)}}
+ if(['merge','split','organize','rotate-pdf'].includes(tool)){const out=await PDFDocument.create(),items=[];for(const f of files){const d=await PDFDocument.load(await f.arrayBuffer());for(const i of pages(tool==='merge'?'':o.pages,d.getPageCount())){const dest=tool==='split'?await PDFDocument.create():out;const [p]=await dest.copyPages(d,[i]);if(tool==='rotate-pdf')p.setRotation(degrees((p.getRotation().angle+Number(o.angle))%360));dest.addPage(p);if(tool==='split')items.push({name:`page-${i+1}.pdf`,blob:await pdfBlob(dest)})}}return tool==='split'?pack(items):{name:'output.pdf',blob:await pdfBlob(out)}}
+ if(tool==='pdf-image'){const pdfjs=await import('pdfjs-dist');pdfjs.GlobalWorkerOptions.workerSrc='/pdf.worker.min.mjs';const items=[];for(const f of files){const d=await pdfjs.getDocument({data:await f.arrayBuffer()}).promise;try{for(const i of pages(o.pages,d.numPages)){const p=await d.getPage(i+1),viewport=p.getViewport({scale:1.5}),c=canvas(viewport.width,viewport.height);await p.render({canvasContext:c.getContext('2d'),viewport}).promise;items.push({name:`page-${i+1}.jpg`,blob:await encode(c,'image/jpeg',.9)})}}finally{await d.destroy()}}return pack(items)}
+ return null;
+}

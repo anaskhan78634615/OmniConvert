@@ -1,0 +1,8 @@
+fastapi
+uvicorn[standard]
+python-multipart
+Pillow
+PyMuPDF>=1.26
+pdf2docx
+rembg[cpu]
+pytesseract
