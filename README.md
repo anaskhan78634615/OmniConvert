@@ -21,3 +21,7 @@ Source assembled from prior version; full npm install, build, browser AI and dep
 
 ## Theme update
 Default midnight navy theme, persistent sun/moon toggle, classic and vibrant background-removal swatches and custom colour picker. Transparent output requires a transparency-capable format such as PNG. Existing hosting settings are unchanged.
+
+
+## Direct PWA installation
+Deploy frontend to Vercel as before. Open the HTTPS site in Chrome or Edge and choose Install app from the address bar or browser menu. Android: Chrome menu > Add to Home screen / Install app. iOS: Safari Share > Add to Home Screen. No APK, PWABuilder or custom install button required. Browser support varies. This version uses a manifest and icons, like GST-Billing, without a service worker. If an earlier OmniConvert service worker was deployed, unregister it in browser developer tools and clear its old caches before testing. Internet required.
