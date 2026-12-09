@@ -18,3 +18,6 @@ Browser: resize (physical units converted using DPI; Canvas does not guarantee e
 
 ## Verification
 Source assembled from prior version; full npm install, build, browser AI and deployment not tested in this environment.
+
+## Theme update
+Default midnight navy theme, persistent sun/moon toggle, classic and vibrant background-removal swatches and custom colour picker. Transparent output requires a transparency-capable format such as PNG. Existing hosting settings are unchanged.
